@@ -1,3 +1,4 @@
+import json
 import logging
 import os
 from urllib.parse import urlparse
@@ -206,7 +207,7 @@ def index():
 
 @app.route('/login', methods=['GET', 'POST'])
 def login():
-    config_handler = RuntimeConfig("ldapAuth", app.logger)
+    config_handler = RuntimeConfig("ldapAuth", app.logger, "qwc-ldap-auth.json")
     tenant = tenant_handler.tenant()
     config = config_handler.tenant_config(tenant)
 
@@ -221,8 +222,8 @@ def login():
         set_access_cookies(resp, access_token)
         return resp
     form = LDAPLoginForm(meta=wft_locales())
-    form.logo = config.get("logo_image_url", {})
-    form.background = config.get("background_image_url", {})
+    form.logo = config.get("logo_image_url")
+    form.background = config.get("background_image_url")
 
     if form.validate_on_submit():
         user = form.user
@@ -262,16 +263,13 @@ def login():
                            login_hint=login_hint)
 
 def sync_user(config, ldap_user: User):
-    db_url = config.get('db_url', 'postgresql:///?service=qwc_configdb')
+    db_url = config.get('db_url')
     if db_url is None:
         return
 
     db_engine = DatabaseEngine()
-    qwc_config_schema = config.get('qwc_config_schema', 'qwc_config')
-    config_models = ConfigModels(
-        db_engine, db_url,
-        qwc_config_schema=qwc_config_schema,
-    )
+    qwc_config_schema = config.get('qwc_config_schema')
+    config_models = ConfigModels(db_engine, db_url, qwc_config_schema=qwc_config_schema,)
 
     UserType = config_models.model('users')
     UserInfoType = config_models.model('user_infos')
@@ -334,18 +332,6 @@ def logout():
     return resp
 
 
-@app.route("/ready", methods=['GET'])
-def ready():
-    """ readyness probe endpoint """
-    return jsonify({"status": "OK"})
-
-
-@app.route("/healthz", methods=['GET'])
-def healthz():
-    """ liveness probe endpoint """
-    return jsonify({"status": "OK"})
-
-
 @app.before_request
 def set_lang():
     i18n.set('locale',
@@ -362,6 +348,40 @@ def url_path(url):
     parts = list(filter(None, [o.path, o.query]))
     return '?'.join(parts)
 
+
+""" service info endpoint """
+@app.route("/service_info")
+def service_info():
+    return jsonify({
+        "name": "ldapAuth"
+    })
+
+""" schema endpoint """
+@app.route("/schema.json")
+def config_schema():
+    with open(RuntimeConfig.schema_path('qwc-ldap-auth.json')) as fh:
+        return jsonify(json.load(fh))
+
+""" config validation endpoint """
+@app.route("/validate_config", methods=['POST'])
+def validate_config():
+    handler = RuntimeConfig("ldapAuth", app.logger, 'qwc-ldap-auth.json')
+    config = request.get_json()
+    if config is None:
+        return jsonify({"errors": "Invalid or missing JSON payload"}), 400
+
+    return jsonify(handler.validate(config))
+
+""" readyness probe endpoint """
+@app.route("/ready", methods=['GET'])
+def ready():
+    return jsonify({"status": "OK"})
+
+
+""" liveness probe endpoint """
+@app.route("/healthz", methods=['GET'])
+def healthz():
+    return jsonify({"status": "OK"})
 
 if __name__ == '__main__':
     print("Starting LDAP service...")

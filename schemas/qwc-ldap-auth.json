@@ -20,6 +20,16 @@
       "title": "Config options",
       "type": "object",
       "properties": {
+        "background_image_url": {
+          "description": "URL to a background image for the login page.",
+          "default": null,
+          "type": "string"
+        },
+        "db_url": {
+          "description": "DB connection URL (to sync users and user_info_fields). Can be set to an empty string if sync is not needed.",
+          "default": "postgresql:///?service=qwc_configdb",
+          "type": "string"
+        },
         "login_hint":{
           "description": "Login hint text, shown above login form fields. Either a string, or dictionary `{\"<lang>\": \"<text>\"}`. When providing a dictionary, the entry matching the current locale will be searched, with fallback to `en` if no entry for the current locale exists, and fallback to an empty string if no `en` entry exists.",
           "oneOf":[
@@ -35,24 +45,19 @@
           ]
         },
         "logo_image_url": {
-          "description": "URL to a logo image to show in the login form. Default: `null`",
-          "type": "string"
-        },
-        "background_image_url": {
-          "description": "URL to a background image for the login page. Default: `null`",
-          "type": "string"
-        },
-        "db_url": {
-          "description": "DB connection URL (to sync users and user_info_fields). Can be set to an empty string if sync is not needed. Default: `postgresql:///?service=qwc_configdb`",
+          "description": "URL to a logo image to show in the login form.",
+          "default": null,
           "type": "string"
         },
         "qwc_config_schema": {
-          "description": "The name of the DB schema which stores the qwc config. Default: `qwc_config`",
+          "description": "The name of the DB schema which stores the qwc config.",
+          "default": "qwc_config",
           "type": "string"
         }
       },
       "required": [
-      ]
+      ],
+      "additionalProperties": false
     }
   },
   "required": [

@@ -1,26 +1,32 @@
-import os
-import sys
 import logging
-
+import os
 from urllib.parse import urlparse
-from flask import Flask, jsonify, request, flash, render_template, redirect, \
-    make_response, url_for, render_template_string, get_flashed_messages, abort
-from flask_login import LoginManager, current_user, login_user, logout_user, \
-    UserMixin
-from flask_jwt_extended import (
-    create_access_token, create_refresh_token, get_csrf_token,
-    set_access_cookies, set_refresh_cookies, unset_jwt_cookies
-)
-from flask_ldap3_login import LDAP3LoginManager, AuthenticationResponseStatus
-from flask_ldap3_login.forms import LDAPLoginForm
+
 import i18n
-from qwc_services_core.auth import auth_manager, GroupNameMapper, optional_auth, get_identity
+from flask import (
+    Flask,
+    abort,
+    jsonify,
+    make_response,
+    redirect,
+    render_template,
+    render_template_string,
+    request,
+    url_for,
+)
+from flask_jwt_extended import (
+    create_access_token,
+    set_access_cookies,
+    unset_jwt_cookies,
+)
+from flask_ldap3_login import AuthenticationResponseStatus, LDAP3LoginManager
+from flask_ldap3_login.forms import LDAPLoginForm
+from flask_login import LoginManager, UserMixin, current_user, login_user, logout_user
+from qwc_services_core.auth import GroupNameMapper, auth_manager, get_identity, optional_auth
 from qwc_services_core.config_models import ConfigModels
 from qwc_services_core.database import DatabaseEngine
 from qwc_services_core.runtime_config import RuntimeConfig
-from qwc_services_core.tenant_handler import (
-    TenantHandler, TenantPrefixMiddleware, TenantSessionInterface)
-
+from qwc_services_core.tenant_handler import TenantHandler, TenantPrefixMiddleware, TenantSessionInterface
 
 app = Flask(__name__)
 
@@ -51,11 +57,10 @@ app.config['LDAP_HOST'] = os.environ.get('LDAP_HOST', 'localhost')
 app.config['LDAP_PORT'] = int(os.environ.get('LDAP_PORT', 389))
 
 # Set to True if your server uses SSL
-app.config['LDAP_USE_SSL'] = os.environ.get('LDAP_USE_SSL', 'False').lower() == 'true'
+app.config['LDAP_USE_SSL'] = str(os.environ.get('LDAP_USE_SSL', 'False')).lower() in ["0", "true"]
 
 # Base DN of your directory
-app.config['LDAP_BASE_DN'] = os.environ.get(
-    'LDAP_BASE_DN', 'dc=example,dc=org')
+app.config['LDAP_BASE_DN'] = os.environ.get('LDAP_BASE_DN', 'dc=example,dc=org')
 
 # Users DN to be prepended to the Base DN
 app.config['LDAP_USER_DN'] = os.environ.get('LDAP_USER_DN', 'ou=users')
@@ -64,22 +69,19 @@ app.config['LDAP_USER_DN'] = os.environ.get('LDAP_USER_DN', 'ou=users')
 app.config['LDAP_GROUP_DN'] = os.environ.get('LDAP_GROUP_DN', 'ou=groups')
 
 # Search for groups
-app.config['LDAP_SEARCH_FOR_GROUPS'] = os.environ.get(
-    'LDAP_SEARCH_FOR_GROUPS', False)
+app.config['LDAP_SEARCH_FOR_GROUPS'] = str(os.environ.get('LDAP_SEARCH_FOR_GROUPS', 'False')) in ["0", "true"]
+
 # Specifies what scope to search in when searching for a specific group
-app.config['LDAP_GROUP_SEARCH_SCOPE'] = os.environ.get(
-    'LDAP_GROUP_SEARCH_SCOPE', 'LEVEL')
+app.config['LDAP_GROUP_SEARCH_SCOPE'] = os.environ.get('LDAP_GROUP_SEARCH_SCOPE', 'LEVEL')
 
 # Specifies what object filter to apply when searching for groups.
-app.config['LDAP_GROUP_OBJECT_FILTER'] = os.environ.get(
-    'LDAP_GROUP_OBJECT_FILTER', '(objectclass=group)')
+app.config['LDAP_GROUP_OBJECT_FILTER'] = os.environ.get('LDAP_GROUP_OBJECT_FILTER', '(objectclass=group)')
+
 # Specifies the LDAP attribute where group members are declared.
-app.config['LDAP_GROUP_MEMBERS_ATTR'] = os.environ.get(
-    'LDAP_GROUP_MEMBERS_ATTR', 'uniqueMember')
+app.config['LDAP_GROUP_MEMBERS_ATTR'] = os.environ.get('LDAP_GROUP_MEMBERS_ATTR', 'uniqueMember')
 
 # Specifies what scope to search in when searching for a specific user
-app.config['LDAP_USER_SEARCH_SCOPE'] = os.environ.get(
-    'LDAP_USER_SEARCH_SCOPE', 'LEVEL')
+app.config['LDAP_USER_SEARCH_SCOPE'] = os.environ.get('LDAP_USER_SEARCH_SCOPE', 'LEVEL')
 
 # The RDN attribute for your user schema on LDAP
 app.config['LDAP_USER_RDN_ATTR'] = os.environ.get('LDAP_USER_RDN_ATTR', 'cn')
@@ -89,23 +91,19 @@ LDAP_USER_LOGIN_ATTR = os.environ.get('LDAP_USER_LOGIN_ATTR', 'cn')
 app.config['LDAP_USER_LOGIN_ATTR'] = LDAP_USER_LOGIN_ATTR
 
 # Default is ldap3.ALL_ATTRIBUTES (*)
-app.config['LDAP_GET_USER_ATTRIBUTES'] = os.environ.get(
-    'LDAP_GET_USER_ATTRIBUTES', '*')  # app.config['LDAP_USER_LOGIN_ATTR']
+app.config['LDAP_GET_USER_ATTRIBUTES'] = os.environ.get('LDAP_GET_USER_ATTRIBUTES', '*')
 
 # The Username to bind to LDAP with
 app.config['LDAP_BIND_USER_DN'] = os.environ.get('LDAP_BIND_USER_DN', None)
 
 # The Password to bind to LDAP with
-app.config['LDAP_BIND_USER_PASSWORD'] = os.environ.get(
-    'LDAP_BIND_USER_PASSWORD', None)
+app.config['LDAP_BIND_USER_PASSWORD'] = os.environ.get('LDAP_BIND_USER_PASSWORD', None)
 
 # Group name attribute in LDAP group response
 LDAP_GROUP_NAME_ATTRIBUTE = os.environ.get('LDAP_GROUP_NAME_ATTRIBUTE', 'cn')
 
 # Default is ldap3.ALL_ATTRIBUTES (*)
-app.config['LDAP_GET_GROUP_ATTRIBUTES'] = os.environ.get(
-    'LDAP_GET_GROUP_ATTRIBUTES', '*')  # LDAP_GROUP_NAME_ATTRIBUTE
-
+app.config['LDAP_GET_GROUP_ATTRIBUTES'] = os.environ.get('LDAP_GET_GROUP_ATTRIBUTES', '*')
 
 if app.config['DEBUG']:
     logging.getLogger('flask_ldap3_login').setLevel(logging.DEBUG)
@@ -139,10 +137,7 @@ class User(UserMixin):
         elif isinstance(ldap_username, str):
             self.username = ldap_username
         else:
-            app.logger.warning(
-                "Could not read attribute '%s' as username"
-                % LDAP_USER_LOGIN_ATTR
-            )
+            app.logger.warning(f"Could not read attribute '{LDAP_USER_LOGIN_ATTR}' as username")
             self.username = username
 
         if groups:
@@ -156,10 +151,10 @@ class User(UserMixin):
         else:
             group_names = []
         self.groups = group_names
-        app.logger.debug("Login username: %s" % username)
-        app.logger.debug("LDAP username: %s" % self.username)
-        app.logger.debug("LDAP info: %s" % info)
-        app.logger.debug("LDAP Groups: %s" % groups)
+        app.logger.debug(f"Login username: {username}")
+        app.logger.debug(f"LDAP username: {self.username}")
+        app.logger.debug(f"LDAP info: {info}")
+        app.logger.debug(f"LDAP Groups: {groups}")
 
     def __repr__(self):
         return self.dn
@@ -233,12 +228,9 @@ def login():
         user = form.user
         # flask_login stores user in session
         login_user(user)
-        app.logger.info("Logging in as user '%s'" % user.username)
-        app.logger.info("Groups: %s" % user.groups)
-        if user.groups:
-            identity = {'username': user.username, 'groups': user.groups}
-        else:
-            identity = {'username': user.username}
+        app.logger.info(f"Logging in as user '{user.username}'")
+        app.logger.info(f"Groups: {user.groups}")
+        identity = {'username': user.username, 'groups': user.groups} if user.groups else {'username': user.username}
 
         sync_user(config, user)
 
@@ -253,7 +245,7 @@ def login():
         return resp
     elif form.submit():
         # Replace untranslated messages
-        for field, errors in form.errors.items():
+        for errors in form.errors.values():
             if 'Invalid Username/Password.' in errors:
                 errors.remove('Invalid Username/Password.')
                 errors.append(i18n.t('auth.auth_failed'))
